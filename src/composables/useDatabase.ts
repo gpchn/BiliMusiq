@@ -44,13 +44,20 @@ export function useDatabase() {
     return await invoke('get_playlists')
   }
 
-  const addToPlaylist = async (playlistId: number, video: Video) => {
+  const addToPlaylist = async (
+    playlistId: number, 
+    video: Video, 
+    originalTitle?: string, 
+    originalArtist?: string
+  ) => {
     await invoke('add_to_playlist', {
       playlistId,
       bvid: video.bvid,
       title: video.title,
       author: video.author,
       pic: video.pic,
+      originalTitle: originalTitle || '',
+      originalArtist: originalArtist || '',
     })
   }
 

@@ -22,7 +22,7 @@ pub struct Playlist {
     pub updated_at: String,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct PlaylistItem {
     pub id: i64,
     pub playlist_id: i64,
@@ -31,6 +31,8 @@ pub struct PlaylistItem {
     pub author: String,
     pub pic: String,
     pub position: i64,
+    pub original_title: String,
+    pub original_artist: String,
 }
 
 #[derive(serde::Serialize)]
@@ -69,6 +71,8 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             author TEXT NOT NULL,
             pic TEXT NOT NULL,
             position INTEGER NOT NULL,
+            original_title TEXT DEFAULT '',
+            original_artist TEXT DEFAULT '',
             FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
         );
 

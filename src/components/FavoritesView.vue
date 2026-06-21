@@ -16,11 +16,12 @@
           title: item.title,
           author: item.author,
           pic: item.pic,
-          duration: 0,
-          play: 0,
-          danmaku: 0,
+          duration: '',
+          play: '',
+          danmaku: '',
         }"
         @play="handlePlay"
+        @addToPlaylist="handleAddToPlaylist"
       />
     </div>
   </div>
@@ -31,10 +32,12 @@ import { ref, onMounted } from 'vue'
 import type { Favorite, Video } from '../types'
 import { useDatabase } from '../composables/useDatabase'
 import { usePlayer } from '../composables/usePlayer'
+import { useToast } from '../composables/useToast'
 import VideoCard from './VideoCard.vue'
 
-const { getFavorites } = useDatabase()
+const { getFavorites, addToPlaylist } = useDatabase()
 const { play } = usePlayer()
+const toast = useToast()
 
 const favorites = ref<Favorite[]>([])
 const loading = ref(true)
@@ -49,5 +52,10 @@ onMounted(async () => {
 
 const handlePlay = (video: Video) => {
   play(video)
+}
+
+const handleAddToPlaylist = async ({ video, playlistId }: { video: Video; playlistId: number }) => {
+  await addToPlaylist(playlistId, video)
+  toast.success('已添加到播放列表')
 }
 </script>

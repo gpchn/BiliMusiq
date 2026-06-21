@@ -6,9 +6,14 @@ const currentVideo = ref<Video | null>(null)
 const isPlaying = ref(false)
 const queue = ref<Video[]>([])
 const currentIndex = ref(-1)
+const onPlayCallback = ref<((video: Video) => void) | null>(null)
 
 export function usePlayer() {
   const { addHistory, addFavorite, removeFavorite, isFavorite } = useDatabase()
+
+  const setOnPlayCallback = (callback: (video: Video) => void) => {
+    onPlayCallback.value = callback
+  }
 
   const play = async (video: Video) => {
     currentVideo.value = video
@@ -22,6 +27,10 @@ export function usePlayer() {
       currentIndex.value = queue.value.length - 1
     } else {
       currentIndex.value = existingIndex
+    }
+
+    if (onPlayCallback.value) {
+      onPlayCallback.value(video)
     }
   }
 
@@ -77,7 +86,7 @@ export function usePlayer() {
 
   const iframeUrl = computed(() => {
     if (!currentVideo.value) return ''
-    return `//player.bilibili.com/player.html?bvid=${currentVideo.value.bvid}&autoplay=1`
+    return `https://player.bilibili.com/player.html?bvid=${currentVideo.value.bvid}&autoplay=1`
   })
 
   return {
@@ -93,5 +102,6 @@ export function usePlayer() {
     addToQueue,
     removeFromQueue,
     clearQueue,
+    setOnPlayCallback,
   }
 }

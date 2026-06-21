@@ -1,9 +1,13 @@
 import { ref } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
 import type { Video } from '../types'
 
 const searchResults = ref<Video[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+const currentPage = ref(1)
+const totalPages = ref(1)
+const currentKeyword = ref('')
 
 export function useSearch() {
   const search = async (keyword: string, page: number = 1) => {
@@ -14,24 +18,16 @@ export function useSearch() {
 
     loading.value = true
     error.value = null
+    currentKeyword.value = keyword
+    currentPage.value = page
 
     try {
-      const params = new URLSearchParams({
+      const rawData = await invoke<string>('search_bilibili', {
         keyword,
-        page: page.toString(),
-        search_type: 'video',
-        order: 'totalrank',
+        page,
       })
 
-      const response = await fetch(
-        `https://api.bilibili.com/x/web-interface/search/all/v2?${params}`
-      )
-
-      if (!response.ok) {
-        throw new Error('搜索失败')
-      }
-
-      const data = await response.json()
+      const data = JSON.parse(rawData)
 
       if (data.code !== 0) {
         throw new Error(data.message || '搜索失败')
@@ -45,11 +41,14 @@ export function useSearch() {
         bvid: item.bvid,
         title: item.title.replace(/<[^>]*>/g, ''),
         author: item.author,
-        pic: item.pic.replace(/^http:\/\//, 'https://'),
-        duration: item.duration,
-        play: item.play,
-        danmaku: item.danmaku,
+        pic: item.pic.startsWith('//') ? `https:${item.pic}` : item.pic,
+        duration: typeof item.duration === 'string' ? item.duration : String(item.duration),
+        play: typeof item.play === 'string' ? item.play : String(item.play),
+        danmaku: typeof item.danmaku === 'string' ? item.danmaku : String(item.danmaku),
       })) || []
+
+      const totalResults = data.data?.numResults || 0
+      totalPages.value = Math.ceil(totalResults / 20) || 1
     } catch (e) {
       error.value = e instanceof Error ? e.message : '搜索失败'
       searchResults.value = []
@@ -58,10 +57,34 @@ export function useSearch() {
     }
   }
 
+  const nextPage = async () => {
+    if (currentPage.value < totalPages.value && currentKeyword.value) {
+      await search(currentKeyword.value, currentPage.value + 1)
+    }
+  }
+
+  const prevPage = async () => {
+    if (currentPage.value > 1 && currentKeyword.value) {
+      await search(currentKeyword.value, currentPage.value - 1)
+    }
+  }
+
+  const goToPage = async (page: number) => {
+    if (page >= 1 && page <= totalPages.value && currentKeyword.value) {
+      await search(currentKeyword.value, page)
+    }
+  }
+
   return {
     searchResults,
     loading,
     error,
+    currentPage,
+    totalPages,
+    currentKeyword,
     search,
+    nextPage,
+    prevPage,
+    goToPage,
   }
 }

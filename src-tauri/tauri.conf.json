@@ -5,7 +5,7 @@
   "identifier": "com.bilimusiq.app",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
+    "devUrl": "http://127.0.0.1:5173",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
@@ -20,18 +20,17 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' https://*.hdslb.com https://*.bilibili.com http://*.hdslb.com http://*.bilibili.com; img-src 'self' https://*.hdslb.com https://i?.hdslb.com data: blob:; media-src 'self' https://*.hdslb.com https://*.bilibili.com blob:; frame-src https://player.bilibili.com https://*.bilibili.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.bilibili.com; connect-src 'self' https://*.bilibili.com wss://*.bilibili.com"
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
     "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "resources": [
+      "icons/*"
     ]
   }
 }
