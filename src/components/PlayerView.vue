@@ -124,7 +124,6 @@ const {
   currentSourceName,
   loopMode,
   iframeUrl,
-  playNext,
   cycleLoopMode,
 } = usePlayer()
 
@@ -193,18 +192,12 @@ const handleCycleLoop = () => {
   toast.success(labels[loopMode.value])
 }
 
-// === Auto-next via Bilibili iframe postMessage ===
-const handlePlayerMessage = (event: MessageEvent) => {
-  // Accept both http and https origins
-  if (!event.origin.includes('player.bilibili.com')) return
-  try {
-    const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
-    if (data.type === 'ended') {
-      playNext()
-    }
-  } catch {
-    // ignore non-JSON messages
-  }
+// === Auto-next via timer fallback (Bilibili iframe sends no postMessage signals) ===
+// Uses video.duration to schedule next track. If user pauses, next track starts
+// when the timer fires — this is a known limitation of the iframe-only approach.
+const handlePlayerMessage = (_event: MessageEvent) => {
+  // Bilibili iframe does not emit ended/pause/play signals — no-op kept for
+  // forward compatibility if Bilibili adds postMessage support in the future.
 }
 
 watch(() => currentVideo.value?.pic, () => {
