@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use tauri::Manager;
+use tauri::Emitter;
 use tauri::State;
 
 
@@ -62,7 +63,7 @@ fn get_cache_worker() -> &'static std::sync::mpsc::Sender<CacheJob> {
                     let dir = get_cache_dir();
                     let key = url_to_cache_key(&url);
                     let path = dir.join(format!("{}.jpg", key));
-                    let compressed = compress_to_jpeg(&bytes, 200, 40);
+                    let compressed = compress_to_jpeg(&bytes, 9999, 80);
                     if let Err(e) = std::fs::write(&path, &compressed) {
                         log::error!("[bili-img] cache write failed: {}", e);
                     } else {
@@ -96,13 +97,20 @@ fn compress_to_jpeg(bytes: &[u8], max_w: u32, quality: u8) -> Vec<u8> {
     }
 }
 
-fn get_cache_dir() -> PathBuf {
-    let exe_dir = std::env::current_exe()
+fn get_exe_dir() -> PathBuf {
+    std::env::current_exe()
         .expect("failed to get executable path")
         .parent()
         .expect("failed to get executable directory")
-        .to_path_buf();
-    let cache_dir = exe_dir.join("image_cache");
+        .to_path_buf()
+}
+
+fn get_data_dir() -> PathBuf {
+    get_exe_dir().join("data")
+}
+
+fn get_cache_dir() -> PathBuf {
+    let cache_dir = get_data_dir().join("image_cache");
     std::fs::create_dir_all(&cache_dir).ok();
     cache_dir
 }
@@ -192,6 +200,31 @@ fn clear_search_history(state: State<DbState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_setting(state: State<DbState>, key: String) -> Result<Option<String>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    match conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        rusqlite::params![key],
+        |row| row.get::<_, String>(0),
+    ) {
+        Ok(val) => Ok(Some(val)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_setting(state: State<DbState>, key: String, value: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+        rusqlite::params![key, value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 fn get_default_playlist(state: State<DbState>) -> Result<db::Playlist, String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
     let playlist = conn
@@ -246,12 +279,8 @@ fn add_history(
 ) -> Result<(), String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
-        "DELETE FROM history WHERE bvid = ?1",
-        rusqlite::params![bvid],
-    )
-    .map_err(|e| e.to_string())?;
-    conn.execute(
-        "INSERT INTO history (bvid, title, author, pic) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO history (bvid, title, author, pic, play_count) VALUES (?1, ?2, ?3, ?4, 1)
+         ON CONFLICT(bvid) DO UPDATE SET played_at = CURRENT_TIMESTAMP, title = ?2, author = ?3, pic = ?4, play_count = play_count + 1",
         rusqlite::params![bvid, title, author, pic],
     )
     .map_err(|e| e.to_string())?;
@@ -262,7 +291,7 @@ fn add_history(
 fn get_history(state: State<DbState>) -> Result<Vec<db::HistoryItem>, String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare("SELECT bvid, title, author, pic, played_at FROM history ORDER BY played_at DESC LIMIT 100")
+        .prepare("SELECT bvid, title, author, pic, played_at, play_count FROM history ORDER BY played_at DESC LIMIT 100")
         .map_err(|e| e.to_string())?;
     let history = stmt
         .query_map([], |row| {
@@ -272,6 +301,7 @@ fn get_history(state: State<DbState>) -> Result<Vec<db::HistoryItem>, String> {
                 author: row.get(2)?,
                 pic: row.get(3)?,
                 played_at: row.get(4)?,
+                play_count: row.get(5)?,
             })
         })
         .map_err(|e| e.to_string())?
@@ -416,6 +446,56 @@ fn delete_playlist(state: State<DbState>, playlist_id: i64) -> Result<(), String
     conn.execute("DELETE FROM playlists WHERE id = ?1", rusqlite::params![playlist_id])
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+fn export_playlist(state: State<DbState>, playlist_id: i64) -> Result<String, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+
+    let playlist = conn
+        .query_row(
+            "SELECT id, name, created_at, updated_at, is_builtin != 0 FROM playlists WHERE id = ?1",
+            rusqlite::params![playlist_id],
+            |row| {
+                Ok(db::Playlist {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    created_at: row.get(2)?,
+                    updated_at: row.get(3)?,
+                    is_builtin: row.get(4)?,
+                })
+            },
+        )
+        .map_err(|e| format!("歌单不存在: {}", e))?;
+
+    let mut stmt = conn
+        .prepare("SELECT id, playlist_id, bvid, title, author, pic, position, COALESCE(original_title, ''), COALESCE(original_artist, '') FROM playlist_items WHERE playlist_id = ?1 ORDER BY position")
+        .map_err(|e| e.to_string())?;
+    let items: Vec<db::PlaylistItem> = stmt
+        .query_map(rusqlite::params![playlist_id], |row| {
+            Ok(db::PlaylistItem {
+                id: row.get(0)?,
+                playlist_id: row.get(1)?,
+                bvid: row.get(2)?,
+                title: row.get(3)?,
+                author: row.get(4)?,
+                pic: row.get(5)?,
+                position: row.get(6)?,
+                original_title: row.get(7)?,
+                original_artist: row.get(8)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .filter_map(|r| r.ok())
+        .collect();
+
+    let output = serde_json::json!({
+        "name": playlist.name,
+        "created_at": playlist.created_at,
+        "items": items,
+    });
+
+    serde_json::to_string_pretty(&output).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -619,6 +699,317 @@ fn get_video_metas(state: State<DbState>, bvids: Vec<String>) -> Result<Vec<db::
     Ok(metas)
 }
 
+#[tauri::command]
+fn get_stored_song_info(state: State<DbState>, bvid: String) -> Result<Option<db::StoredSongInfo>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    match conn.query_row(
+        "SELECT title, author FROM playlist_items WHERE bvid = ?1 AND original_title != '' LIMIT 1",
+        rusqlite::params![bvid],
+        |row| {
+            Ok(db::StoredSongInfo {
+                title: row.get(0)?,
+                artist: row.get(1)?,
+            })
+        }
+    ) {
+        Ok(info) => Ok(Some(info)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn pick_best(results: Vec<serde_json::Value>, target_dur: u32) -> Option<(String, String)> {
+    let mut best: Option<(String, String)> = None;
+    let mut best_diff = u32::MAX;
+    for item in &results {
+        let item_dur = item["duration"].as_u64().unwrap_or(0) as u32;
+        let diff = if item_dur > target_dur { item_dur - target_dur } else { target_dur - item_dur };
+        if diff < best_diff || (diff == best_diff && best.as_ref().map_or(false, |(s, _)| s.is_empty())) {
+            let synced = item["syncedLyrics"].as_str().unwrap_or("").to_string();
+            let plain = item["plainLyrics"].as_str().unwrap_or("").to_string();
+            if !synced.is_empty() || !plain.is_empty() {
+                best_diff = diff;
+                best = Some((synced, plain));
+            }
+        }
+    }
+    best
+}
+
+#[tauri::command]
+async fn fetch_lyrics(title: String, artist: String, duration: f64) -> Result<String, String> {
+    let client = get_http_client();
+    let user_agent = "BiliMusiq/0.1.0";
+
+    // 1. Try exact match via /api/get
+    let exact_url = format!(
+        "https://lrclib.net/api/get?artist_name={}&track_name={}&duration={}",
+        urlencoding::encode(&artist),
+        urlencoding::encode(&title),
+        duration as u32
+    );
+
+    let resp = client
+        .get(&exact_url)
+        .header("User-Agent", user_agent)
+        .send()
+        .await
+        .map_err(|e| format!("请求歌词失败: {}", e))?;
+
+    if resp.status() != 404 {
+        let text = resp.text().await.unwrap_or_default();
+        if !text.is_empty() {
+            if let Ok(data) = serde_json::from_str::<serde_json::Value>(&text) {
+                if let Some(lrc) = data["syncedLyrics"].as_str() {
+                    if !lrc.is_empty() { return Ok(lrc.to_string()); }
+                }
+                if let Some(plain) = data["plainLyrics"].as_str() {
+                    if !plain.is_empty() { return Ok(plain.to_string()); }
+                }
+            }
+        }
+    }
+
+    // 2. Fallback: search via /api/search
+    // Fallback search helpers
+    let search_url = format!(
+        "https://lrclib.net/api/search?track_name={}&artist_name={}",
+        urlencoding::encode(&title),
+        urlencoding::encode(&artist),
+    );
+
+    // Try track_name + artist_name
+    {
+        let resp = client.get(&search_url).header("User-Agent", user_agent).send().await;
+        if let Ok(r) = resp {
+            if r.status() != 404 {
+                if let Ok(text) = r.text().await {
+                    if let Ok(results) = serde_json::from_str::<Vec<serde_json::Value>>(&text) {
+                        if let Some((synced, plain)) = pick_best(results, duration as u32) {
+                            if !synced.is_empty() { return Ok(synced); }
+                            if !plain.is_empty() { return Ok(plain); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Last resort: search by title only
+    {
+        let fallback_url = format!(
+            "https://lrclib.net/api/search?q={}",
+            urlencoding::encode(&title),
+        );
+        let resp = client.get(&fallback_url).header("User-Agent", user_agent).send().await;
+        if let Ok(r) = resp {
+            if r.status() != 404 {
+                if let Ok(text) = r.text().await {
+                    if let Ok(results) = serde_json::from_str::<Vec<serde_json::Value>>(&text) {
+                        if let Some((synced, plain)) = pick_best(results, duration as u32) {
+                            if !synced.is_empty() { return Ok(synced); }
+                            if !plain.is_empty() { return Ok(plain); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(String::new())
+}
+
+fn get_downloads_dir() -> PathBuf {
+    let dir = get_data_dir().join("downloads");
+    std::fs::create_dir_all(&dir).ok();
+    dir
+}
+
+#[tauri::command]
+fn get_default_download_dir() -> Result<String, String> {
+    Ok(get_downloads_dir().to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn get_data_dir_path(state: State<DbState>) -> Result<String, String> {
+    // Check if user has set a custom data dir
+    let custom = state.conn.lock().map_err(|e| e.to_string())?
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'dataDir'",
+            [],
+            |row| row.get::<_, String>(0),
+        );
+    if let Ok(path) = custom {
+        return Ok(path);
+    }
+    Ok(get_data_dir().to_string_lossy().to_string())
+}
+
+#[derive(serde::Serialize)]
+struct DataDirOption {
+    id: String,
+    path: String,
+}
+
+#[tauri::command]
+fn get_data_dir_options() -> Result<Vec<DataDirOption>, String> {
+    let mut options = vec![
+        DataDirOption { id: "exe".into(), path: get_data_dir().to_string_lossy().to_string() },
+    ];
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let path = std::path::PathBuf::from(&appdata).join("BiliMusiq");
+        options.push(DataDirOption { id: "appdata".into(), path: path.to_string_lossy().to_string() });
+    }
+    Ok(options)
+}
+
+#[tauri::command]
+async fn download_audio(bvid: String, _title: String, _artist: String, download_dir: Option<String>) -> Result<String, String> {
+    let data = stream_audio_internal(&bvid, 2).await?;
+
+    let filename = format!("{}.m4a", bvid);
+    let dest = match download_dir {
+        Some(dir) => std::path::PathBuf::from(&dir).join(&filename),
+        None => get_downloads_dir().join(&filename),
+    };
+
+    std::fs::create_dir_all(dest.parent().unwrap()).ok();
+    std::fs::write(&dest, &data).map_err(|e| format!("保存失败: {}", e))?;
+    log::info!("[download] saved {} -> {}", bvid, dest.display());
+    Ok(dest.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn download_lyrics(bvid: String, _title: String, _artist: String, lrc_text: String, download_dir: Option<String>) -> Result<String, String> {
+    if lrc_text.is_empty() {
+        return Err("歌词内容为空".to_string());
+    }
+    let filename = format!("{}.lrc", bvid);
+    let dest = match download_dir {
+        Some(dir) => std::path::PathBuf::from(&dir).join(&filename),
+        None => get_downloads_dir().join(&filename),
+    };
+    std::fs::create_dir_all(dest.parent().unwrap()).ok();
+    std::fs::write(&dest, &lrc_text).map_err(|e| format!("保存失败: {}", e))?;
+    Ok(dest.to_string_lossy().to_string())
+}
+
+fn get_audio_cache_dir() -> PathBuf {
+    let cache_dir = get_data_dir().join("audio_cache");
+    std::fs::create_dir_all(&cache_dir).ok();
+    cache_dir
+}
+
+#[tauri::command]
+async fn stream_audio(bvid: String, quality: Option<u32>) -> Result<Vec<u8>, String> {
+    stream_audio_internal(&bvid, quality.unwrap_or(2)).await
+}
+
+async fn stream_audio_internal(bvid: &str, quality: u32) -> Result<Vec<u8>, String> {
+    // Check cache first
+    let cache_dir = get_audio_cache_dir();
+    let cache_path = cache_dir.join(format!("{}.m4a", bvid));
+    if cache_path.exists() {
+        return Ok(std::fs::read(&cache_path).map_err(|e| format!("读取缓存失败: {}", e))?);
+    }
+
+    // 1. Get video info (need cid)
+    let info_url = format!("https://api.bilibili.com/x/web-interface/view?bvid={}", bvid);
+    let client = get_http_client();
+    let info_resp = client
+        .get(&info_url)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+        .header("Referer", "https://www.bilibili.com")
+        .header("Origin", "https://www.bilibili.com")
+        .send()
+        .await
+        .map_err(|e| format!("请求视频信息失败: {}", e))?;
+
+    let info_text = info_resp.text().await.map_err(|e| format!("读取响应失败: {}", e))?;
+    let info: serde_json::Value = serde_json::from_str(&info_text).map_err(|e| format!("JSON解析失败: {}", e))?;
+
+    let cid = info["data"]["cid"]
+        .as_i64()
+        .ok_or_else(|| format!("无法获取视频cid: {}", info_text.chars().take(200).collect::<String>()))?;
+
+    // 2. Get play URL (DASH audio stream)
+    let play_url = format!(
+        "https://api.bilibili.com/x/player/playurl?bvid={}&cid={}&qn=0&fnval=4048&fourk=1",
+        bvid, cid
+    );
+    let play_resp = client
+        .get(&play_url)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+        .header("Referer", "https://www.bilibili.com")
+        .header("Origin", "https://www.bilibili.com")
+        .send()
+        .await
+        .map_err(|e| format!("请求播放地址失败: {}", e))?;
+
+    let play_text = play_resp.text().await.map_err(|e| format!("读取响应失败: {}", e))?;
+    let play: serde_json::Value = serde_json::from_str(&play_text).map_err(|e| format!("JSON解析失败: {}", e))?;
+
+    // 3. Extract audio URL by quality (0=low, 1=mid, 2=high)
+    let audio_array = play["data"]["dash"]["audio"]
+        .as_array()
+        .ok_or_else(|| "未找到音频流".to_string())?;
+
+    let idx = if audio_array.is_empty() {
+        return Err("音频流列表为空".to_string());
+    } else if quality >= audio_array.len() as u32 {
+        audio_array.len() - 1
+    } else {
+        quality as usize
+    };
+
+    let audio = &audio_array[idx];
+    let base_url = audio["baseUrl"].as_str().ok_or_else(|| "音频URL无效")?.to_string();
+    let mut urls = vec![base_url];
+    if let Some(backups) = audio["backupUrl"].as_array() {
+        for u in backups {
+            if let Some(s) = u.as_str() {
+                urls.push(s.to_string());
+            }
+        }
+    }
+
+    // 4. Download audio with backup URL fallback
+    let mut last_err = String::new();
+    let mut data = Vec::new();
+    for url in &urls {
+        log::info!("[audio] trying URL for {} ({}/{})", bvid, urls.iter().position(|u| u == url).unwrap_or(0) + 1, urls.len());
+        let resp = client
+            .get(url)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+            .header("Referer", "https://www.bilibili.com")
+            .send()
+            .await;
+        match resp {
+            Ok(r) => {
+                if r.status().is_success() {
+                    match r.bytes().await {
+                        Ok(bytes) => { data = bytes.to_vec(); break; }
+                        Err(e) => { last_err = format!("读取音频数据失败: {}", e); }
+                    }
+                } else {
+                    last_err = format!("HTTP {}", r.status());
+                }
+            }
+            Err(e) => { last_err = format!("下载失败: {}", e); }
+        }
+    }
+
+    if data.is_empty() {
+        return Err(format!("所有下载源均失败: {}", last_err));
+    }
+
+    // Cache to disk
+    std::fs::write(&cache_path, &data).ok();
+    log::info!("[audio] cached {} -> {} bytes", bvid, data.len());
+
+    Ok(data)
+}
+
 async fn search_bilibili_internal(keyword: &str, page: u32) -> Result<serde_json::Value, String> {
     let url = format!(
         "https://api.bilibili.com/x/web-interface/search/all/v2?keyword={}&page={}&search_type=video&order=totalrank",
@@ -660,8 +1051,12 @@ async fn search_bilibili_internal(keyword: &str, page: u32) -> Result<serde_json
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    logging::init();
-    let conn = Connection::open("bilimusiq.db").expect("Failed to open database");
+    let data_dir = get_data_dir();
+    std::fs::create_dir_all(&data_dir).expect("failed to create data directory");
+    logging::init(&data_dir);
+
+    let db_path = data_dir.join("bilimusiq.db");
+    let conn = Connection::open(&db_path).expect("Failed to open database");
     init_db(&conn).expect("Failed to initialize database");
     
     tauri::Builder::default()
@@ -794,6 +1189,8 @@ pub fn run() {
                 responder.respond(response);
             });
         })
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             search_bilibili,
             get_default_playlist,
@@ -809,19 +1206,39 @@ pub fn run() {
             get_playlist_items,
             remove_from_playlist,
             delete_playlist,
+            export_playlist,
             parse_import_content,
             fetch_playlist_from_url,
             search_and_match_songs,
+            stream_audio,
+            download_audio,
+            download_lyrics,
+            fetch_lyrics,
             save_video_meta,
             get_video_metas,
+            get_stored_song_info,
             save_search_history,
             get_search_history,
             clear_search_history,
+            get_setting,
+            set_setting,
+            get_default_download_dir,
+            get_data_dir_path,
+            get_data_dir_options,
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Minimize to tray instead of quitting
+                window.hide().ok();
+                api.prevent_close();
+            }
+        })
         .setup(|app| {
             let window = app.get_webview_window("main").unwrap();
-            
+
+            // Load window/tray icon from .ico
             let icon_bytes = include_bytes!("../icons/icon.ico");
+            let mut tray_icon = None;
             if let Ok(icon_dir) = ico::IconDir::read(std::io::Cursor::new(icon_bytes)) {
                 if let Some(entry) = icon_dir.entries().first() {
                     if let Ok(bitmap) = entry.decode() {
@@ -829,11 +1246,57 @@ pub fn run() {
                         let width = bitmap.width();
                         let height = bitmap.height();
                         let icon = tauri::image::Image::new_owned(rgba, width, height);
-                        window.set_icon(icon).ok();
+                        window.set_icon(icon.clone()).ok();
+                        tray_icon = Some(icon);
                     }
                 }
             }
-            
+
+            // System tray
+            if let Some(icon) = tray_icon {
+                use tauri::menu::{MenuBuilder, MenuItemBuilder};
+                use tauri::tray::TrayIconBuilder;
+
+                let tray_menu = MenuBuilder::new(app)
+                    .item(&MenuItemBuilder::with_id("show", "显示窗口").build(app)?)
+                    .separator()
+                    .item(&MenuItemBuilder::with_id("playpause", "播放/暂停").build(app)?)
+                    .item(&MenuItemBuilder::with_id("next", "下一曲").build(app)?)
+                    .item(&MenuItemBuilder::with_id("prev", "上一曲").build(app)?)
+                    .separator()
+                    .item(&MenuItemBuilder::with_id("quit", "退出").build(app)?)
+                    .build()?;
+
+                TrayIconBuilder::new()
+                    .icon(icon)
+                    .menu(&tray_menu)
+                    .on_menu_event(move |app, event| {
+                        let window = app.get_webview_window("main");
+                        match event.id().as_ref() {
+                            "show" => {
+                                if let Some(win) = window {
+                                    win.show().ok();
+                                    win.set_focus().ok();
+                                }
+                            }
+                            "playpause" => {
+                                let _ = app.emit("tray:playpause", ());
+                            }
+                            "next" => {
+                                let _ = app.emit("tray:next", ());
+                            }
+                            "prev" => {
+                                let _ = app.emit("tray:prev", ());
+                            }
+                            "quit" => {
+                                std::process::exit(0);
+                            }
+                            _ => {}
+                        }
+                    })
+                    .build(app)?;
+            }
+
             Ok(())
         })
         .run(tauri::generate_context!())

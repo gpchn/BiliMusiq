@@ -5,13 +5,13 @@
       v-model="inputValue"
       type="text"
       :placeholder="placeholder"
-      class="w-full px-4 py-2 bg-[var(--bg-tertiary)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+      class="w-full px-4 py-2 bg-[var(--bg-tertiary)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
       @keyup.enter="confirm"
     />
     <template #footer>
       <button
         @click="cancel"
-        class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-white transition-colors"
+        class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
       >
         取消
       </button>

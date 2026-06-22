@@ -2,13 +2,22 @@
   <div>
     <div class="flex items-center justify-between mb-4">
       <h2 class="text-lg font-semibold">{{ playlist?.name || '歌单' }}</h2>
-      <button
-        v-if="playlist && !playlist.is_builtin"
-        @click="showDeleteConfirm = true"
-        class="text-sm text-[var(--text-secondary)] hover:text-red-500"
-      >
-        删除歌单
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          v-if="playlist"
+          @click="handleExport"
+          class="text-sm px-3 py-1.5 rounded-lg border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-colors"
+        >
+          导出
+        </button>
+        <button
+          v-if="playlist && !playlist.is_builtin"
+          @click="showDeleteConfirm = true"
+          class="text-sm px-3 py-1.5 rounded-lg border border-[var(--border)] text-[var(--text-secondary)] hover:text-red-500 hover:bg-[var(--bg-tertiary)] transition-colors"
+        >
+          删除
+        </button>
+      </div>
     </div>
     <div v-if="loading" class="text-center py-8 text-[var(--text-secondary)]">
       加载中...
@@ -48,6 +57,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
 import type { Playlist, PlaylistItem, Video, VideoMeta } from '../types'
 import { useDatabase } from '../composables/useDatabase'
 import { usePlayer } from '../composables/usePlayer'
@@ -129,6 +139,22 @@ const handleRemove = async (video: Video) => {
 const handleAddToPlaylist = async ({ video, playlistId }: { video: Video; playlistId: number }) => {
   await addToPlaylist(playlistId, video)
   toast.success('已添加到歌单')
+}
+
+const handleExport = async () => {
+  if (!props.playlistId) return
+  try {
+    const json = await invoke<string>('export_playlist', { playlistId: props.playlistId })
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url; a.download = `${playlist.value?.name || 'playlist'}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('歌单已导出')
+  } catch (e: any) {
+    toast.error(typeof e === 'string' ? e : '导出失败')
+  }
 }
 
 const handleDeleteConfirm = async () => {

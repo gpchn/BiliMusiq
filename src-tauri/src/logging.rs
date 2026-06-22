@@ -5,36 +5,30 @@ use std::sync::Mutex;
 use std::sync::OnceLock;
 
 static LOGGER: OnceLock<Mutex<std::fs::File>> = OnceLock::new();
+static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 struct FileLogger;
 
-fn log_path() -> PathBuf {
-    let exe_dir = std::env::current_exe()
-        .expect("failed to get executable path")
-        .parent()
-        .expect("failed to get executable directory")
-        .to_path_buf();
-    exe_dir.join("bilimusiq.log")
-}
-
 /// Initialise the file logger. Must be called once at startup.
-pub fn init() {
-    let path = log_path();
+/// `dir` is the data directory where bilimusiq.log will be stored.
+pub fn init(dir: &PathBuf) {
+    let _ = LOG_DIR.set(dir.clone());
+    let log_file = dir.join("bilimusiq.log");
     let file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&path)
-        .unwrap_or_else(|e| panic!("failed to open log file {:?}: {}", path, e));
+        .open(&log_file)
+        .unwrap_or_else(|e| panic!("failed to open log file {:?}: {}", log_file, e));
 
     // Rotate if too large (>5 MB) before starting fresh
     if file.metadata().map(|m| m.len()).unwrap_or(0) > 5 * 1024 * 1024 {
         drop(file);
-        let rotated = path.with_extension("log.old");
-        let _ = std::fs::rename(&path, &rotated);
+        let rotated = log_file.with_extension("log.old");
+        let _ = std::fs::rename(&log_file, &rotated);
         let file = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&path)
+            .open(&log_file)
             .unwrap_or_else(|e| panic!("failed to reopen log file: {}", e));
         LOGGER.set(Mutex::new(file)).ok();
     } else {

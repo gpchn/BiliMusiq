@@ -26,7 +26,7 @@
         <button
           @click="prevPage"
           :disabled="currentPage <= 1 || loading"
-          class="px-3 py-1.5 rounded-lg text-sm bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          class="px-3 py-1.5 rounded-lg text-sm bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
         >
           上一页
         </button>
@@ -36,7 +36,7 @@
         <button
           @click="nextPage"
           :disabled="currentPage >= totalPages || loading"
-          class="px-3 py-1.5 rounded-lg text-sm bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          class="px-3 py-1.5 rounded-lg text-sm bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
         >
           下一页
         </button>

@@ -22,7 +22,7 @@
         v-model="pasteContent"
         rows="12"
         placeholder="晴天 - 周杰伦&#10;七里香 - 周杰伦&#10;夜曲 - 周杰伦&#10;稻香 - 周杰伦&#10;告白气球 - 周杰伦"
-        class="flex-1 w-full px-4 py-3 bg-[var(--bg-tertiary)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] resize-none font-mono text-sm"
+        class="flex-1 w-full px-4 py-3 bg-[var(--bg-tertiary)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] resize-none font-mono text-sm"
       ></textarea>
 
       <div class="mt-4 flex justify-end">
@@ -81,7 +81,7 @@
       <div class="mt-4 flex justify-between">
         <button
           @click="step = 1"
-          class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-white transition-colors"
+          class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
         >
           上一步
         </button>
@@ -122,14 +122,14 @@
           v-model="newPlaylistName"
           type="text"
           placeholder="新歌单名称"
-          class="flex-1 px-3 py-2 bg-[var(--bg-tertiary)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+          class="flex-1 px-3 py-2 bg-[var(--bg-tertiary)] rounded-lg text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
         />
       </div>
 
       <div class="mt-auto flex justify-between">
         <button
           @click="step = 2"
-          class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-white transition-colors"
+          class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
         >
           上一步
         </button>

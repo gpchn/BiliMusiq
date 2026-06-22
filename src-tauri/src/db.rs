@@ -36,6 +36,7 @@ pub struct HistoryItem {
     pub author: String,
     pub pic: String,
     pub played_at: String,
+    pub play_count: i64,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -47,6 +48,12 @@ pub struct VideoMeta {
     pub duration: String,
     pub play: String,
     pub danmaku: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct StoredSongInfo {
+    pub title: String,
+    pub artist: String,
 }
 
 pub fn init_db(conn: &Connection) -> Result<()> {
@@ -79,7 +86,8 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             title TEXT NOT NULL,
             author TEXT NOT NULL,
             pic TEXT NOT NULL,
-            played_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            played_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            play_count INTEGER NOT NULL DEFAULT 1
         );
 
         CREATE TABLE IF NOT EXISTS video_meta (
@@ -98,6 +106,11 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             keyword TEXT NOT NULL,
             searched_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT NOT NULL PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         "
     )?;
 
@@ -107,6 +120,9 @@ pub fn init_db(conn: &Connection) -> Result<()> {
     conn.execute("ALTER TABLE playlist_items ADD COLUMN original_title TEXT DEFAULT ''", []).ok();
     conn.execute("ALTER TABLE playlist_items ADD COLUMN original_artist TEXT DEFAULT ''", []).ok();
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_playlist_item ON playlist_items(playlist_id, bvid)", []).ok();
+    // Add play_count column to history for older databases
+    conn.execute("ALTER TABLE history ADD COLUMN play_count INTEGER NOT NULL DEFAULT 1", []).ok();
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_history_bvid ON history(bvid)", []).ok();
     // Add is_builtin column to playlists for older databases
     conn.execute("ALTER TABLE playlists ADD COLUMN is_builtin INTEGER NOT NULL DEFAULT 0", []).ok();
 

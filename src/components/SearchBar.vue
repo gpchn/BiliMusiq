@@ -6,14 +6,14 @@
           v-model="keyword"
           type="text"
           placeholder="搜索B站音乐..."
-          class="w-full px-4 py-2 bg-[var(--bg-tertiary)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+          class="w-full px-4 py-2 bg-[var(--bg-tertiary)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           @keyup.enter="handleSearch"
           @focus="showHistory = true"
           @blur="hideHistory"
         />
         <div
           v-if="showHistory && searchHistory.length > 0"
-          class="absolute top-full left-0 right-0 mt-1 z-50 bg-[var(--bg-secondary)] border border-[var(--bg-tertiary)] rounded-lg shadow-xl py-1"
+          class="absolute top-full left-0 right-0 mt-1 z-50 bg-[var(--bg-secondary)] border border-[var(--bg-tertiary)] rounded-lg shadow-xl py-1 max-h-40 overflow-y-auto"
           @mousedown.prevent
         >
           <div class="flex items-center justify-between px-3 py-1.5">

@@ -9,7 +9,7 @@
           :class="{
             'bg-green-500/90 text-white': toast.type === 'success',
             'bg-red-500/90 text-white': toast.type === 'error',
-            'bg-[var(--bg-tertiary)] text-white': toast.type === 'info',
+            'bg-[var(--bg-tertiary)] text-[var(--text-primary)]': toast.type === 'info',
           }"
         >
           {{ toast.message }}

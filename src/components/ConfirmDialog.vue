@@ -4,7 +4,7 @@
     <template #footer>
       <button
         @click="cancel"
-        class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-white transition-colors"
+        class="px-4 py-2 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--text-secondary)]/20 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
       >
         {{ cancelText }}
       </button>

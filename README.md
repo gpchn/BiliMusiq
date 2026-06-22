@@ -107,7 +107,7 @@ Bilibili CDN 校验 `Referer` 头，浏览器 `<img>` 直接引用会 403，所�
 ```
 
 - **L1**：`OnceLock<Mutex<HashMap>>`，100 条目，零 I/O
-- **L2**：JPEG 200px 缩略 (quality 40)，写入 `<exe_dir>/image_cache/`
+- **L2**：JPEG 原图缓存（无压缩损失），写入 `<exe_dir>/image_cache/`
 - **L3**：reqwest 从 Bilibili CDN 下载，后台线程串行缩略落盘
 
 前端 `prefetchImage` 用 `new Image()` 触发协议处理器预加载，`VideoCard` 配合 `IntersectionObserver({ rootMargin: '300px' })` 懒加载，首屏仅加载 ~6-8 张图。

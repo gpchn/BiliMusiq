@@ -35,6 +35,7 @@ export interface HistoryItem {
   author: string
   pic: string
   played_at: string
+  play_count: number
 }
 
 export interface SongInfo {
@@ -68,7 +69,7 @@ export interface VideoMeta {
   danmaku: string
 }
 
-export type LoopMode = 'none' | 'all' | 'one'
+export type LoopMode = 'none' | 'all' | 'one' | 'shuffle'
 
 export interface PlaySource {
   items: Video[]
