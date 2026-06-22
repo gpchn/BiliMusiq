@@ -10,16 +10,20 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fortawesome/fontawesome-svg-core": "^7.2.0",
+    "@fortawesome/free-solid-svg-icons": "^7.2.0",
+    "@fortawesome/vue-fontawesome": "^3.2.0",
     "@tauri-apps/api": "^2.0.0",
     "vue": "^3.4.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
     "@tauri-apps/cli": "^2.0.0",
+    "@types/node": "^26.0.0",
     "@vitejs/plugin-vue": "^5.0.0",
+    "tailwindcss": "^4.0.0",
     "typescript": "~5.4.0",
     "vite": "^5.4.0",
-    "vue-tsc": "^2.0.0",
-    "tailwindcss": "^4.0.0",
-    "@tailwindcss/vite": "^4.0.0"
+    "vue-tsc": "^2.0.0"
   }
 }

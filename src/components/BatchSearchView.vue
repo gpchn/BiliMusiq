@@ -70,9 +70,7 @@
               </td>
               <td class="py-2">
                 <button @click="removeItem(index)" class="text-[var(--text-secondary)] hover:text-red-500">
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                  </svg>
+                  <font-awesome-icon :icon="['fas', 'xmark']" class="w-4 h-4" />
                 </button>
               </td>
             </tr>
@@ -149,7 +147,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import type { ImportItem, Playlist } from '../types'
+import type { Playlist } from '../types'
 import { useImport } from '../composables/useImport'
 import { useDatabase } from '../composables/useDatabase'
 import { useToast } from '../composables/useToast'

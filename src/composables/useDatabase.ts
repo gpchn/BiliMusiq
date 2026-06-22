@@ -1,26 +1,14 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { Video, Favorite, Playlist, PlaylistItem, HistoryItem } from '../types'
+import type { Video, Playlist, PlaylistItem, HistoryItem, VideoMeta } from '../types'
+import { useToast } from './useToast'
 
 export function useDatabase() {
-  const addFavorite = async (video: Video) => {
-    await invoke('add_favorite', {
-      bvid: video.bvid,
-      title: video.title,
-      author: video.author,
-      pic: video.pic,
-    })
+  const getDefaultPlaylist = async (): Promise<Playlist> => {
+    return await invoke('get_default_playlist')
   }
 
-  const removeFavorite = async (bvid: string) => {
-    await invoke('remove_favorite', { bvid })
-  }
-
-  const getFavorites = async (): Promise<Favorite[]> => {
-    return await invoke('get_favorites')
-  }
-
-  const isFavorite = async (bvid: string): Promise<boolean> => {
-    return await invoke('is_favorite', { bvid })
+  const isInPlaylist = async (playlistId: number, bvid: string): Promise<boolean> => {
+    return await invoke('is_in_playlist', { playlistId, bvid })
   }
 
   const addHistory = async (video: Video) => {
@@ -30,10 +18,19 @@ export function useDatabase() {
       author: video.author,
       pic: video.pic,
     })
+    saveVideoMeta(video)
   }
 
   const getHistory = async (): Promise<HistoryItem[]> => {
     return await invoke('get_history')
+  }
+
+  const deleteHistoryItem = async (bvid: string) => {
+    await invoke('delete_history_item', { bvid })
+  }
+
+  const clearHistory = async () => {
+    await invoke('clear_history')
   }
 
   const createPlaylist = async (name: string): Promise<number> => {
@@ -50,15 +47,24 @@ export function useDatabase() {
     originalTitle?: string, 
     originalArtist?: string
   ) => {
-    await invoke('add_to_playlist', {
-      playlistId,
-      bvid: video.bvid,
-      title: video.title,
-      author: video.author,
-      pic: video.pic,
-      originalTitle: originalTitle || '',
-      originalArtist: originalArtist || '',
-    })
+    try {
+      await invoke('add_to_playlist', {
+        playlistId,
+        bvid: video.bvid,
+        title: video.title,
+        author: video.author,
+        pic: video.pic,
+        originalTitle: originalTitle || '',
+        originalArtist: originalArtist || '',
+      })
+      saveVideoMeta(video)
+    } catch (e: any) {
+      if (typeof e === 'string' && e.includes('该歌曲已在歌单中')) {
+        useToast().error('该歌曲已在歌单中')
+        return
+      }
+      throw e
+    }
   }
 
   const getPlaylistItems = async (playlistId: number): Promise<PlaylistItem[]> => {
@@ -69,22 +75,64 @@ export function useDatabase() {
     await invoke('remove_from_playlist', { itemId })
   }
 
+  const removeFromPlaylistByBvid = async (playlistId: number, bvid: string) => {
+    await invoke('remove_from_playlist_by_bvid', { playlistId, bvid })
+  }
+
   const deletePlaylist = async (playlistId: number) => {
     await invoke('delete_playlist', { playlistId })
   }
 
+  const saveVideoMeta = async (video: Video) => {
+    await invoke('save_video_meta', {
+      meta: {
+        bvid: video.bvid,
+        title: video.title,
+        author: video.author,
+        pic: video.pic,
+        duration: video.duration || '',
+        play: video.play || '',
+        danmaku: video.danmaku || '',
+      },
+    })
+  }
+
+  const getVideoMetas = async (bvids: string[]): Promise<Map<string, VideoMeta>> => {
+    if (bvids.length === 0) return new Map()
+    const metas: VideoMeta[] = await invoke('get_video_metas', { bvids })
+    const map = new Map<string, VideoMeta>()
+    for (const m of metas) {
+      map.set(m.bvid, m)
+    }
+    return map
+  }
+
+  const enrichVideo = (video: Video, meta?: VideoMeta): Video => {
+    if (!meta) return video
+    return {
+      ...video,
+      duration: video.duration || meta.duration,
+      play: video.play || meta.play,
+      danmaku: video.danmaku || meta.danmaku,
+    }
+  }
+
   return {
-    addFavorite,
-    removeFavorite,
-    getFavorites,
-    isFavorite,
+    getDefaultPlaylist,
+    isInPlaylist,
     addHistory,
     getHistory,
+    deleteHistoryItem,
+    clearHistory,
     createPlaylist,
     getPlaylists,
     addToPlaylist,
     getPlaylistItems,
     removeFromPlaylist,
+    removeFromPlaylistByBvid,
     deletePlaylist,
+    saveVideoMeta,
+    getVideoMetas,
+    enrichVideo,
   }
 }

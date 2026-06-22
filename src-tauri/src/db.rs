@@ -5,14 +5,7 @@ pub struct DbState {
     pub conn: Mutex<Connection>,
 }
 
-#[derive(serde::Serialize)]
-pub struct Favorite {
-    pub bvid: String,
-    pub title: String,
-    pub author: String,
-    pub pic: String,
-    pub created_at: String,
-}
+pub const DEFAULT_FAVORITES_NAME: &str = "收藏";
 
 #[derive(serde::Serialize)]
 pub struct Playlist {
@@ -20,6 +13,7 @@ pub struct Playlist {
     pub name: String,
     pub created_at: String,
     pub updated_at: String,
+    pub is_builtin: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -44,21 +38,24 @@ pub struct HistoryItem {
     pub played_at: String,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct VideoMeta {
+    pub bvid: String,
+    pub title: String,
+    pub author: String,
+    pub pic: String,
+    pub duration: String,
+    pub play: String,
+    pub danmaku: String,
+}
+
 pub fn init_db(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "
-        CREATE TABLE IF NOT EXISTS favorites (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            bvid TEXT NOT NULL UNIQUE,
-            title TEXT NOT NULL,
-            author TEXT NOT NULL,
-            pic TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        );
-
         CREATE TABLE IF NOT EXISTS playlists (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
+            is_builtin INTEGER NOT NULL DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
@@ -84,7 +81,50 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             pic TEXT NOT NULL,
             played_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS video_meta (
+            bvid TEXT NOT NULL PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT '',
+            author TEXT NOT NULL DEFAULT '',
+            pic TEXT NOT NULL DEFAULT '',
+            duration TEXT NOT NULL DEFAULT '',
+            play TEXT NOT NULL DEFAULT '',
+            danmaku TEXT NOT NULL DEFAULT '',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS search_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            keyword TEXT NOT NULL,
+            searched_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
         "
     )?;
+
+    conn.execute("DELETE FROM search_history WHERE id NOT IN (SELECT id FROM search_history ORDER BY searched_at DESC LIMIT 20)", []).ok();
+
+    // Migrations for older databases
+    conn.execute("ALTER TABLE playlist_items ADD COLUMN original_title TEXT DEFAULT ''", []).ok();
+    conn.execute("ALTER TABLE playlist_items ADD COLUMN original_artist TEXT DEFAULT ''", []).ok();
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_playlist_item ON playlist_items(playlist_id, bvid)", []).ok();
+    // Add is_builtin column to playlists for older databases
+    conn.execute("ALTER TABLE playlists ADD COLUMN is_builtin INTEGER NOT NULL DEFAULT 0", []).ok();
+
+    // Create the built-in "收藏" playlist if it doesn't exist
+    let has_default: bool = conn
+        .query_row(
+            "SELECT COUNT(*) > 0 FROM playlists WHERE is_builtin = 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(false);
+
+    if !has_default {
+        conn.execute(
+            "INSERT INTO playlists (name, is_builtin) VALUES (?1, 1)",
+            rusqlite::params![DEFAULT_FAVORITES_NAME],
+        )?;
+    }
+
     Ok(())
 }

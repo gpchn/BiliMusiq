@@ -7,7 +7,7 @@
         @click.self="close"
       >
         <!-- Backdrop with blur -->
-        <div class="fixed inset-0 bg-black/60 backdrop-blur-sm modal-backdrop"></div>
+        <div class="fixed inset-0 bg-black/60 modal-backdrop"></div>
         <!-- Content -->
         <div
           class="relative bg-[var(--bg-secondary)] rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden modal-content"
@@ -19,9 +19,7 @@
               @click="close"
               class="text-[var(--text-secondary)] hover:text-white transition-colors"
             >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-              </svg>
+              <font-awesome-icon :icon="['fas', 'xmark']" class="w-5 h-5" />
             </button>
           </div>
           <div class="px-6 py-4">
@@ -78,27 +76,11 @@ watch(() => props.modelValue, (val) => {
 <style scoped>
 .modal-enter-active,
 .modal-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.modal-enter-active .modal-backdrop,
-.modal-leave-active .modal-backdrop {
-  transition: opacity 0.3s ease;
-}
-
-.modal-enter-active .modal-content,
-.modal-leave-active .modal-content {
-  transition: transform 0.3s ease, opacity 0.3s ease;
+  transition: opacity 0.2s ease;
 }
 
 .modal-enter-from,
 .modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from .modal-content,
-.modal-leave-to .modal-content {
-  transform: scale(0.95) translateY(10px);
   opacity: 0;
 }
 </style>

@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.bilimusiq.app",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "bun run dev",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "bun run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -15,12 +15,14 @@
         "title": "BiliMusiq",
         "width": 1200,
         "height": 800,
+        "minWidth": 900,
+        "minHeight": 600,
         "resizable": true,
         "fullscreen": false
       }
     ],
     "security": {
-      "csp": "default-src 'self' https://*.hdslb.com https://*.bilibili.com http://*.hdslb.com http://*.bilibili.com; img-src 'self' https://*.hdslb.com https://i?.hdslb.com data: blob:; media-src 'self' https://*.hdslb.com https://*.bilibili.com blob:; frame-src https://player.bilibili.com https://*.bilibili.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.bilibili.com; connect-src 'self' https://*.bilibili.com wss://*.bilibili.com"
+      "csp": "default-src 'self' https://*.hdslb.com https://*.bilibili.com http://*.hdslb.com http://*.bilibili.com; img-src 'self' http://bili-img.localhost https://*.hdslb.com https://i?.hdslb.com data:; media-src 'self' https://*.hdslb.com https://*.bilibili.com blob:; frame-src https://player.bilibili.com https://*.bilibili.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.bilibili.com; connect-src 'self' https://*.bilibili.com wss://*.bilibili.com"
     }
   },
   "bundle": {

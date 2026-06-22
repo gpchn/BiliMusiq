@@ -1,9 +1,8 @@
 <template>
   <div class="h-full flex flex-col">
-    <!-- Iframe always mounted, just hidden -->
-    <div class="flex-1 bg-black rounded-lg overflow-hidden mb-4" :class="{ 'hidden': !isActive }">
+    <!-- Iframe always mounted when video is playing -->
+    <div v-if="currentVideo" class="flex-1 bg-black rounded-lg overflow-hidden mb-4">
       <iframe
-        v-if="currentVideo"
         ref="iframeRef"
         :src="iframeUrl"
         class="w-full h-full"
@@ -17,75 +16,102 @@
 
     <!-- Player UI only shown when active -->
     <template v-if="isActive && currentVideo">
-      <!-- Video Info -->
+      <!-- Video Info + Source indicator -->
       <div class="flex items-center gap-4">
         <img
           :src="currentImgSrc"
           :alt="currentVideo.title"
-          class="w-12 h-12 rounded object-cover"
+          class="w-12 h-12 rounded object-cover flex-shrink-0"
         />
         <div class="flex-1 min-w-0">
           <h3 class="text-base font-medium truncate">{{ currentVideo.title }}</h3>
-          <p class="text-sm text-[var(--text-secondary)]">{{ currentVideo.author }}</p>
+          <p class="text-sm text-[var(--text-secondary)]">
+            {{ currentVideo.author }}
+            <span v-if="currentSourceItems.length > 0" class="text-xs ml-2">
+              <template v-if="currentSourceName === '收藏'">
+                <font-awesome-icon :icon="['fas', 'heart']" class="text-red-400 w-3 h-3 inline-block align-text-top" />
+              </template>
+              <template v-else>{{ currentSourceName }}</template>
+              · {{ currentSourceIndex + 1 }} / {{ currentSourceItems.length }}
+            </span>
+          </p>
         </div>
-        <button
-          @click="handleToggleFavorite"
-          class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
-          :class="isFavorited ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:text-[var(--accent)]'"
-        >
-          <svg class="w-5 h-5" :fill="isFavorited ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.136-1.136a4.5 4.5 0 00-6.364 0z"/>
-          </svg>
-        </button>
+        <div class="flex items-center gap-2">
+          <!-- Add to playlist -->
+          <button
+            @click="showPlaylistModal = true"
+            class="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-white transition-colors"
+            title="添加到歌单"
+          >
+            <font-awesome-icon :icon="['fas', 'circle-plus']" class="w-5 h-5" />
+          </button>
+          <!-- Favorite -->
+          <button
+            @click="handleToggleFavorite"
+            class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+            :class="isFavorited ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:text-[var(--accent)]'"
+          >
+            <font-awesome-icon :icon="['fas', 'heart']" :class="{ 'text-[var(--accent)]': isFavorited }" class="w-5 h-5" />
+          </button>
+          <!-- Loop mode -->
+          <button
+            @click="handleCycleLoop"
+            class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+            :class="loopMode === 'none' ? 'text-[var(--text-secondary)]' : 'text-[var(--accent)]'"
+            :title="loopModeLabel"
+          >
+            <template v-if="loopMode === 'none'">
+              <font-awesome-icon :icon="['fas', 'ban']" class="w-5 h-5" />
+            </template>
+            <template v-else-if="loopMode === 'all'">
+              <font-awesome-icon :icon="['fas', 'repeat']" class="w-5 h-5" />
+            </template>
+            <template v-else>
+              <span class="relative inline-flex items-center justify-center">
+                <font-awesome-icon :icon="['fas', 'repeat']" class="w-5 h-5" />
+                <span class="absolute text-[8px] font-bold" style="top:1px">1</span>
+              </span>
+            </template>
+          </button>
+        </div>
       </div>
 
-      <!-- Queue -->
-      <div v-if="queue.length > 1" class="mt-6">
-        <h4 class="text-sm font-medium text-[var(--text-secondary)] mb-3">播放队列</h4>
-        <div class="space-y-1 max-h-48 overflow-auto">
-          <div
-            v-for="(item, index) in queue"
-            :key="item.bvid"
-            @click="playFromQueue(index)"
-            class="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors"
-            :class="index === currentIndex 
-              ? 'bg-[var(--accent)]/20 text-[var(--accent)]' 
-              : 'hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)]'"
-          >
-            <span class="w-5 text-center text-xs">{{ index + 1 }}</span>
-            <img
-              :src="getQueueImg(item.pic)"
-              :alt="item.title"
-              class="w-10 h-10 rounded object-cover"
-            />
-            <div class="flex-1 min-w-0">
-              <p class="text-sm truncate">{{ item.title }}</p>
-              <p class="text-xs text-[var(--text-secondary)]">{{ item.author }}</p>
-            </div>
-          </div>
-        </div>
-      </div>
     </template>
 
     <!-- No video playing -->
     <div v-else-if="isActive && !currentVideo" class="flex-1 flex items-center justify-center">
       <div class="text-center text-[var(--text-secondary)]">
-        <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-        </svg>
+        <font-awesome-icon :icon="['fas', 'play']" size="3x" class="mx-auto mb-4 opacity-50" />
         <p>搜索并播放音乐</p>
       </div>
     </div>
   </div>
+  <!-- Add to playlist modal -->
+  <Modal v-model="showPlaylistModal" title="添加到歌单" size="sm">
+    <div class="space-y-2">
+      <button
+        v-for="pl in playlists"
+        :key="pl.id"
+        class="w-full px-4 py-3 rounded-lg text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors"
+        @click="handleAddToPlaylist(pl.id)"
+      >
+        {{ pl.name }}
+      </button>
+      <div v-if="playlists.length === 0" class="py-4 text-center text-sm text-[var(--text-secondary)]">
+        暂无歌单
+      </div>
+    </div>
+  </Modal>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
+import type { Playlist, LoopMode } from '../types'
 import { usePlayer } from '../composables/usePlayer'
 import { useImage } from '../composables/useImage'
 import { useDatabase } from '../composables/useDatabase'
 import { useToast } from '../composables/useToast'
+import Modal from './Modal.vue'
 
 const props = defineProps<{
   isActive?: boolean
@@ -93,22 +119,35 @@ const props = defineProps<{
 
 const {
   currentVideo,
-  queue,
-  currentIndex,
+  currentSourceItems,
+  currentSourceIndex,
+  currentSourceName,
+  loopMode,
   iframeUrl,
-  play,
+  playNext,
+  cycleLoopMode,
 } = usePlayer()
 
 const { loadImage } = useImage()
-const { addFavorite, removeFavorite, isFavorite } = useDatabase()
+const { getDefaultPlaylist, isInPlaylist, getPlaylists, addToPlaylist, removeFromPlaylistByBvid } = useDatabase()
 const toast = useToast()
 
 const iframeRef = ref<HTMLIFrameElement>()
 const currentImgSrc = ref('')
-const queueImgCache = ref<Record<string, string>>({})
 const isFavorited = ref(false)
+const showPlaylistModal = ref(false)
+const playlists = ref<Playlist[]>([])
+const defaultPlaylistId = ref<number | null>(null)
 
 const isActive = computed(() => props.isActive ?? true)
+
+const loopModeLabel = computed(() => {
+  switch (loopMode.value) {
+    case 'none': return '不循环'
+    case 'all': return '列表循环'
+    case 'one': return '单曲循环'
+  }
+})
 
 const loadCurrentImage = async () => {
   if (currentVideo.value?.pic) {
@@ -117,33 +156,54 @@ const loadCurrentImage = async () => {
 }
 
 const checkFavorite = async () => {
-  if (currentVideo.value) {
-    isFavorited.value = await isFavorite(currentVideo.value.bvid)
+  if (currentVideo.value && defaultPlaylistId.value) {
+    isFavorited.value = await isInPlaylist(defaultPlaylistId.value, currentVideo.value.bvid)
   }
 }
 
+const loadPlaylists = async () => {
+  playlists.value = await getPlaylists()
+  const defaultPl = await getDefaultPlaylist()
+  defaultPlaylistId.value = defaultPl.id
+}
+
 const handleToggleFavorite = async () => {
-  if (!currentVideo.value) return
+  if (!currentVideo.value || !defaultPlaylistId.value) return
   if (isFavorited.value) {
-    await removeFavorite(currentVideo.value.bvid)
+    await removeFromPlaylistByBvid(defaultPlaylistId.value, currentVideo.value.bvid)
     isFavorited.value = false
     toast.success('已取消收藏')
   } else {
-    await addFavorite(currentVideo.value)
+    await addToPlaylist(defaultPlaylistId.value, currentVideo.value)
     isFavorited.value = true
     toast.success('已添加到收藏')
   }
 }
 
-const getQueueImg = (pic: string) => {
-  return queueImgCache.value[pic] || pic
+const handleAddToPlaylist = async (playlistId: number) => {
+  if (!currentVideo.value) return
+  await addToPlaylist(playlistId, currentVideo.value)
+  showPlaylistModal.value = false
+  toast.success('已添加到歌单')
 }
 
-const loadQueueImages = async () => {
-  for (const item of queue.value) {
-    if (item.pic && !queueImgCache.value[item.pic]) {
-      queueImgCache.value[item.pic] = await loadImage(item.pic)
+const handleCycleLoop = () => {
+  cycleLoopMode()
+  const labels: Record<LoopMode, string> = { none: '不循环', all: '列表循环', one: '单曲循环' }
+  toast.success(labels[loopMode.value])
+}
+
+// === Auto-next via Bilibili iframe postMessage ===
+const handlePlayerMessage = (event: MessageEvent) => {
+  // Accept both http and https origins
+  if (!event.origin.includes('player.bilibili.com')) return
+  try {
+    const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+    if (data.type === 'ended') {
+      playNext()
     }
+  } catch {
+    // ignore non-JSON messages
   }
 }
 
@@ -152,18 +212,14 @@ watch(() => currentVideo.value?.pic, () => {
   checkFavorite()
 })
 
-watch(queue, loadQueueImages, { deep: true })
-
 onMounted(() => {
   loadCurrentImage()
-  loadQueueImages()
   checkFavorite()
+  loadPlaylists()
+  window.addEventListener('message', handlePlayerMessage)
 })
 
-const playFromQueue = (index: number) => {
-  const video = queue.value[index]
-  if (video) {
-    play(video)
-  }
-}
+onUnmounted(() => {
+  window.removeEventListener('message', handlePlayerMessage)
+})
 </script>

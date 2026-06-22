@@ -8,20 +8,12 @@ export interface Video {
   danmaku: string
 }
 
-export interface Favorite {
-  id: number
-  bvid: string
-  title: string
-  author: string
-  pic: string
-  created_at: string
-}
-
 export interface Playlist {
   id: number
   name: string
   created_at: string
   updated_at: string
+  is_builtin: boolean
 }
 
 export interface PlaylistItem {
@@ -64,4 +56,23 @@ export interface ImportItem {
   video_author: string
   video_pic: string
   status: 'pending' | 'matched' | 'unmatched' | 'added'
+}
+
+export interface VideoMeta {
+  bvid: string
+  title: string
+  author: string
+  pic: string
+  duration: string
+  play: string
+  danmaku: string
+}
+
+export type LoopMode = 'none' | 'all' | 'one'
+
+export interface PlaySource {
+  items: Video[]
+  currentIndex: number
+  playlistId?: number
+  playlistName?: string
 }

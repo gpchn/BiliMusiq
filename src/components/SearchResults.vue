@@ -55,20 +55,27 @@ import VideoCard from './VideoCard.vue'
 
 const { searchResults, loading, error, currentPage, totalPages, nextPage, prevPage } = useSearch()
 const { play } = usePlayer()
-const { addFavorite, addToPlaylist } = useDatabase()
+const { addToPlaylist, getDefaultPlaylist } = useDatabase()
 const toast = useToast()
 
 const handlePlay = (video: Video) => {
   play(video)
 }
 
+let defaultPlaylistId: number | null = null
+getDefaultPlaylist().then(p => { defaultPlaylistId = p.id }).catch(() => {})
+
 const handleFavorite = async (video: Video) => {
-  await addFavorite(video)
+  if (!defaultPlaylistId) {
+    const p = await getDefaultPlaylist()
+    defaultPlaylistId = p.id
+  }
+  await addToPlaylist(defaultPlaylistId, video)
   toast.success('已添加到收藏')
 }
 
 const handleAddToPlaylist = async ({ video, playlistId }: { video: Video; playlistId: number }) => {
   await addToPlaylist(playlistId, video)
-  toast.success('已添加到播放列表')
+  toast.success('已添加到歌单')
 }
 </script>

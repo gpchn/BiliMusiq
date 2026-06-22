@@ -1,6 +1,15 @@
 <template>
   <div>
-    <h2 class="text-lg font-semibold mb-4">播放历史</h2>
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-semibold">播放历史</h2>
+      <button
+        v-if="history.length > 0"
+        @click="handleClearHistory"
+        class="text-sm text-[var(--text-secondary)] hover:text-red-500"
+      >
+        清空历史
+      </button>
+    </div>
     <div v-if="loading" class="text-center py-8 text-[var(--text-secondary)]">
       加载中...
     </div>
@@ -13,18 +22,25 @@
         :key="item.bvid + item.played_at"
         @click="handlePlay(item)"
         @contextmenu="(e: MouseEvent) => showContextMenu(e, item)"
-        class="flex items-center gap-4 p-3 rounded-lg hover:bg-[var(--bg-tertiary)] cursor-pointer transition-colors"
+        class="group flex items-center gap-4 p-3 rounded-lg hover:bg-[var(--bg-tertiary)] cursor-pointer transition-colors"
       >
         <img
           :src="imageMap[item.pic] || ''"
           :alt="item.title"
           class="w-20 h-12 object-cover rounded"
+  
         />
         <div class="flex-1 min-w-0">
           <h4 class="text-sm font-medium truncate">{{ item.title }}</h4>
           <p class="text-xs text-[var(--text-secondary)]">{{ item.author }}</p>
         </div>
         <span class="text-xs text-[var(--text-secondary)]">{{ formatDate(item.played_at) }}</span>
+        <button
+          @click.stop="handleDelete(item)"
+          class="opacity-0 group-hover:opacity-100 text-[var(--text-secondary)] hover:text-red-500 transition-opacity"
+        >
+          <font-awesome-icon :icon="['fas', 'xmark']" class="w-4 h-4" />
+        </button>
       </div>
     </div>
 
@@ -35,13 +51,15 @@
       <MenuItem v-for="playlist in playlists" :key="playlist.id" @click="handleAddToPlaylist(contextMenuItem!, playlist.id)">
         添加到 {{ playlist.name }}
       </MenuItem>
+      <div class="border-t border-[var(--bg-tertiary)] my-1"></div>
+      <MenuItem @click="handleDelete(contextMenuItem!)" :danger="true">删除记录</MenuItem>
     </ContextMenu>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue'
-import type { HistoryItem, Video, Playlist } from '../types'
+import type { HistoryItem, Playlist, VideoMeta } from '../types'
 import { useDatabase } from '../composables/useDatabase'
 import { usePlayer } from '../composables/usePlayer'
 import { useImage } from '../composables/useImage'
@@ -49,12 +67,13 @@ import { useToast } from '../composables/useToast'
 import ContextMenu from './ContextMenu.vue'
 import MenuItem from './MenuItem.vue'
 
-const { getHistory, getPlaylists, addFavorite, addToPlaylist } = useDatabase()
+const { getHistory, deleteHistoryItem, clearHistory, getPlaylists, addToPlaylist, getVideoMetas, getDefaultPlaylist } = useDatabase()
 const { play } = usePlayer()
-const { loadImage } = useImage()
+const { prefetchImage } = useImage()
 const toast = useToast()
 
 const history = ref<HistoryItem[]>([])
+const metaMap = ref<Map<string, VideoMeta>>(new Map())
 const playlists = ref<Playlist[]>([])
 const loading = ref(true)
 const imageMap = reactive<Record<string, string>>({})
@@ -64,10 +83,15 @@ const contextMenuItem = ref<HistoryItem | null>(null)
 onMounted(async () => {
   try {
     history.value = await getHistory()
+    const bvids = history.value.map(h => h.bvid)
+    if (bvids.length > 0) {
+      metaMap.value = await getVideoMetas(bvids)
+    }
     playlists.value = await getPlaylists()
     for (const item of history.value) {
       if (item.pic && !imageMap[item.pic]) {
-        imageMap[item.pic] = await loadImage(item.pic)
+        imageMap[item.pic] = `http://bili-img.localhost/${encodeURIComponent(item.pic)}`
+        prefetchImage(item.pic)
       }
     }
   } finally {
@@ -93,29 +117,44 @@ const handlePlay = (item: HistoryItem) => {
 }
 
 const handleFavorite = async (item: HistoryItem) => {
-  await addFavorite({
+  const m = metaMap.value.get(item.bvid)
+  const defaultPl = await getDefaultPlaylist()
+  await addToPlaylist(defaultPl.id, {
     bvid: item.bvid,
     title: item.title,
     author: item.author,
     pic: item.pic,
-    duration: '',
-    play: '',
-    danmaku: '',
+    duration: m?.duration || '',
+    play: m?.play || '',
+    danmaku: m?.danmaku || '',
   })
   toast.success('已添加到收藏')
 }
 
 const handleAddToPlaylist = async (item: HistoryItem, playlistId: number) => {
+  const m = metaMap.value.get(item.bvid)
   await addToPlaylist(playlistId, {
     bvid: item.bvid,
     title: item.title,
     author: item.author,
     pic: item.pic,
-    duration: '',
-    play: '',
-    danmaku: '',
+    duration: m?.duration || '',
+    play: m?.play || '',
+    danmaku: m?.danmaku || '',
   })
-  toast.success('已添加到播放列表')
+  toast.success('已添加到歌单')
+}
+
+const handleDelete = async (item: HistoryItem) => {
+  await deleteHistoryItem(item.bvid)
+  history.value = history.value.filter(h => h.bvid !== item.bvid)
+  toast.success('已删除')
+}
+
+const handleClearHistory = async () => {
+  await clearHistory()
+  history.value = []
+  toast.success('历史已清空')
 }
 
 const formatDate = (dateStr: string) => {

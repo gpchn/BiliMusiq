@@ -4,7 +4,6 @@
       v-if="visible"
       class="fixed z-50 bg-[var(--bg-secondary)] border border-[var(--bg-tertiary)] rounded-lg shadow-xl py-1 min-w-[160px]"
       :style="{ left: `${x}px`, top: `${y}px` }"
-      @click.stop
     >
       <slot></slot>
     </div>
